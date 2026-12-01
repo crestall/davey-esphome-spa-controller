@@ -22,13 +22,11 @@ The original panel was then operated one function at a time. Captures before, du
 
 ## Timing discovery
 
-Arbitrary transmissions were unreliable. Successful virtual-key inputs occurred in a short response window following received command `0x30`. Controlled trials produced the retry delay sequence used by the component:
+Arbitrary transmissions were unreliable. Successful virtual-key inputs occur in a short response window immediately following received command `0x30`. The controller's next frame starts only a few milliseconds after a poll ends, so a key frame must start straight away.
 
-```text
-7 ms, 6 ms, 8 ms, 5 ms, 7 ms, 6 ms, 8 ms, 5 ms
-```
+The component therefore transmits as soon as it has parsed a command-`0x30` poll, running the ESPHome main loop continuously while an action is in progress so that poll arrival times are accurate. The RS-485 transceiver enters transmit mode, waits 100 µs, sends and flushes the frame, then returns to receive mode. The controller's command-`0x38` acknowledgement normally arrives about 4 ms after the key frame ends; the component waits up to 50 ms for it. A neutral `00 00 00` key state is sent afterward in another command-`0x30` response slot.
 
-The RS-485 transceiver enters transmit mode, waits 2 ms, sends and flushes the frame, then returns to receive mode. Command `0x38` is treated as input acknowledgement. A neutral `00 00 00` key state is sent afterward in another command-`0x30` response slot.
+Earlier versions waited 5–8 ms after the poll and kept the transceiver enabled for 2 ms before sending. That only worked while ESPHome's loop timing happened to land transmissions in the window. From ESPHome 2026.11 the main loop sleeps until woken by UART data, which made every key press go unacknowledged.
 
 ## Verified controls
 

@@ -12,7 +12,6 @@ namespace esphome {
 namespace pool_controller {
 
 static const char *const TAG = "pool_controller";
-static const uint8_t SLOT_DELAYS_MS[8] = {7, 6, 8, 5, 7, 6, 8, 5};
 static const uint8_t RELEASE_PAYLOAD[3] = {0x00, 0x00, 0x00};
 
 // Diagnostic toggle: when true, only count RX bytes and skip all frame parsing,
@@ -47,6 +46,16 @@ bool PoolController::deadline_reached_(uint32_t now, uint32_t deadline) {
 }
 
 void PoolController::loop() {
+  // Key presses must be sent immediately after a command-0x30 poll, before the controller's
+  // next frame. The ESPHome main loop otherwise sleeps until woken (about once per poll), so
+  // run it continuously while an action is in progress.
+  if (this->phase_ == Phase::IDLE) {
+    this->high_freq_.stop();
+    this->fast_loop_ready_ = false;
+  } else {
+    this->high_freq_.start();
+  }
+
   while (this->uart_parent_->available()) {
     uint8_t value;
     if (this->uart_parent_->read_byte(&value)) {
@@ -61,6 +70,8 @@ void PoolController::loop() {
 
   const uint32_t now_us = micros();
   const uint32_t now_ms = millis();
+  if (this->phase_ != Phase::IDLE)
+    this->fast_loop_ready_ = true;
 
   if (now_ms - this->last_report_ms_ >= 5000) {
     this->last_report_ms_ = now_ms;
@@ -86,7 +97,8 @@ void PoolController::loop() {
   if (this->phase_ == Phase::PRESS_SCHEDULED && deadline_reached_(now_us, this->transmit_at_)) {
     this->send_frame_(this->action_payload_);
     this->phase_ = Phase::WAIT_PRESS_ACK;
-    this->deadline_ = now_ms + 20;
+    // The 0x38 acknowledgement arrives a few ms after the transmission ends.
+    this->deadline_ = millis() + 50;
   } else if (this->phase_ == Phase::RELEASE_SCHEDULED && deadline_reached_(now_us, this->transmit_at_)) {
     this->send_frame_(RELEASE_PAYLOAD);
     this->finish_release_();
@@ -178,11 +190,14 @@ void PoolController::handle_frame_(uint8_t command, const std::vector<uint8_t> &
 }
 
 void PoolController::schedule_from_slot_() {
+  // Only polls read by a continuously running loop have an accurate arrival time.
+  if (!this->fast_loop_ready_)
+    return;
   if (this->phase_ == Phase::WAIT_PRESS_SLOT) {
-    this->transmit_at_ = micros() + SLOT_DELAYS_MS[this->attempt_] * 1000UL;
+    this->transmit_at_ = micros();
     this->phase_ = Phase::PRESS_SCHEDULED;
   } else if (this->phase_ == Phase::WAIT_RELEASE_SLOT) {
-    this->transmit_at_ = micros() + SLOT_DELAYS_MS[this->attempt_] * 1000UL;
+    this->transmit_at_ = micros();
     this->phase_ = Phase::RELEASE_SCHEDULED;
   }
 }
@@ -204,7 +219,7 @@ void PoolController::send_frame_(const uint8_t payload[3]) {
 
   if (this->direction_pin_ != nullptr) {
     this->direction_pin_->digital_write(true);
-    delay(2);
+    delayMicroseconds(100);
   }
   this->uart_parent_->write_array(frame.data(), frame.size());
   this->uart_parent_->flush();
