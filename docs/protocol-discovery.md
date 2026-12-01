@@ -32,7 +32,7 @@ The RS-485 transceiver enters transmit mode, waits 2 ms, sends and flushes the f
 
 ## Verified controls
 
-All virtual-key inputs use command `0x80` with a three-byte payload.
+All virtual-key inputs use command `0x80` with a three-byte payload. Their checksum is the XOR of the three payload bytes only; including the `0x80` command byte makes the controller ignore the input.
 
 | Function | Payload | Hold time | Verification |
 | --- | --- | --- | --- |

@@ -23,7 +23,7 @@ An ESPHome external component for selected spa/pool controller functions over an
 
 All entities except the temperatures, display lines, and menu/lighting buttons are optional in the schema, so a configuration can expose only what it needs.
 
-The component waits for the controller's command-`0x30` response slot, transmits a framed command-`0x80` virtual key press, checks command-`0x38` acknowledgement, and releases the key. Pump and heater-pump changes additionally require matching command-`0x30` state feedback. The transmit checksum is the XOR of every logical byte (command plus payload), matching the receive parser.
+The component waits for the controller's command-`0x30` response slot, transmits a framed command-`0x80` virtual key press, checks command-`0x38` acknowledgement, and releases the key. Pump and heater-pump changes additionally require matching command-`0x30` state feedback. The transmit checksum is the XOR of the three payload bytes only; the `0x80` command byte is excluded. Frames received from the controller are checked with the XOR of the command and payload bytes.
 
 ## Important limitations
 
