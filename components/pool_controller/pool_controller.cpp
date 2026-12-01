@@ -191,15 +191,10 @@ void PoolController::send_frame_(const uint8_t payload[3]) {
   std::vector<uint8_t> frame;
   frame.reserve(10);
   frame.push_back(STX);
-  // Key frames use a payload-only XOR checksum: the 0x80 command byte is excluded.
-  // This is what the controller acknowledges; including the command byte (as the
-  // receive parser does for controller frames) makes every key press go unacknowledged.
   uint8_t checksum = 0;
   const uint8_t logical[4] = {0x80, payload[0], payload[1], payload[2]};
-  for (size_t i = 0; i < 4; i++) {
-    const uint8_t value = logical[i];
-    if (i > 0)
-      checksum ^= value;
+  for (uint8_t value : logical) {
+    checksum ^= value;
     if (value == STX || value == ETX || value == DLE)
       frame.push_back(DLE);
     frame.push_back(value);
